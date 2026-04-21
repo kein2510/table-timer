@@ -885,7 +885,7 @@ main > section, main > .panel, main .panel {
       <button type="button" class="sales-pill" onclick="location.hash='#admin-payroll'">給料支払い</button>
       <button type="button" class="sales-pill" onclick="location.hash='#admin-payouts'">未払い者</button>
       <button type="button" class="sales-pill" onclick="location.hash='#admin-analytics'">データ（集計）</button>
-
+      <button type="button" class="sales-pill danger" onclick="location.hash='#admin-logs'">システムログ</button>
     </div>
   </div>
 
@@ -1087,6 +1087,19 @@ main > section, main > .panel, main .panel {
     <div id="anaDaily"></div>
   </div>
 </div>
+
+  <div id="adminLogs" class="sales-card" style="display:none">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <button type="button" class="sales-pill" onclick="location.hash='#admin'">← 戻る</button>
+      <h2 style="margin:0">システムログ（エラー記録）</h2>
+    </div>
+    <div class="payoutsPanel">
+      <div class="payoutsHead">
+        <span style="font-size:12px;color:var(--text-muted)">※最新50件のエラーを表示</span>
+      </div>
+      <div id="syslogList" style="max-height:60vh; overflow-y:auto; padding-right:8px;"></div>
+    </div>
+  </div>
 </section>
 
 <!-- 幹部ロジック（Firestore は既存のまま） -->
@@ -1132,6 +1145,61 @@ main > section, main > .panel, main .panel {
   const dutyCol  = collection(db, 'rooms', ROOM_ID, 'duty');
   const payrollCol = collection(db, 'rooms', ROOM_ID, 'payroll');
   const payoutsCol = collection(db, 'rooms', ROOM_ID, 'payouts');
+
+  const logsCol = collection(db, 'rooms', ROOM_ID, 'logs');
+
+  window.logSystemError = async function(code, errorObj) {
+    try {
+      const msg = errorObj?.message || String(errorObj);
+      console.error(`[${code}]`, msg);
+      // Firestoreにログを書き込む
+      await addDoc(logsCol, {
+        code: code,
+        message: msg,
+        timestamp: serverTimestamp(),
+        userAgent: navigator.userAgent
+      });
+    } catch (e) {
+      console.error("ログの保存自体に失敗しました", e);
+    }
+  };
+
+  // アプリ全体で発生した「予期せぬエラー」を自動で捕まえて記録
+  window.addEventListener('error', e => {
+    if(window.logSystemError) window.logSystemError('ERR-SYS-999', e.error || e.message);
+  });
+  window.addEventListener('unhandledrejection', e => {
+    if(window.logSystemError) window.logSystemError('ERR-SYS-999', e.reason);
+  });
+
+  // 幹部ページ用：エラーログのリアルタイム表示
+  onSnapshot(logsCol, (qs) => {
+    const logs = [];
+    qs.forEach(d => logs.push({ id: d.id, ...d.data() }));
+    // 新しい順に並び替え
+    logs.sort((a,b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+    
+    const box = document.getElementById('syslogList');
+    if(!box) return;
+    if(!logs.length) {
+      box.innerHTML = '<div style="color:var(--text-muted);padding:8px">エラー記録はありません。正常に稼働しています。</div>';
+      return;
+    }
+    
+    // 最新50件を描画
+    box.innerHTML = logs.slice(0, 50).map(L => {
+      const when = L.timestamp ? new Date(L.timestamp.seconds*1000).toLocaleString('ja-JP') : '記録中...';
+      return `
+        <div style="padding:10px 0; border-bottom:1px dashed var(--bd-dash); font-size:13px;">
+          <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+            <strong style="color:var(--state-danger)">${L.code}</strong>
+            <span style="color:var(--text-weak)">${when}</span>
+          </div>
+          <div style="color:var(--text-muted); word-break:break-all;">${esc(L.message)}</div>
+        </div>
+      `;
+    }).join('');
+  });
 
   // 席書き込み（この module 内で使うなら残す／別moduleで使うなら window へ出す）
   
@@ -1194,7 +1262,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const h = hash || '#admin';
 
   // いったん全部隠す
-  ['adminHome','adminStaffList','adminStaffAdd','adminProdList','adminProdAdd','adminSales','adminPayroll','adminPayouts','adminAnalytics'].forEach(id=>{
+  ['adminHome','adminStaffList','adminStaffAdd','adminProdList','adminProdAdd','adminSales','adminPayroll','adminPayouts','adminAnalytics','adminLogs'].forEach(id=>{
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
   });
@@ -1209,6 +1277,7 @@ document.addEventListener('DOMContentLoaded', () => {
   else if (h.startsWith('#admin-payroll')) target = 'adminPayroll';
   else if (h.startsWith('#admin-payouts')) target = 'adminPayouts';
   else if (h.startsWith('#admin-analytics')) target = 'adminAnalytics';
+  else if (h.startsWith('#admin-logs')) target = 'adminLogs';
 
   // ★ 未払い者ページだけは flex、それ以外は block
   const el = document.getElementById(target);
@@ -1371,6 +1440,7 @@ if (location.hash.startsWith('#admin-analytics')) {
             row.dataset.editing = '';
           }catch(e){
             console.error(e);
+            
             alert('保存に失敗しました: ' + (e?.message || e));
           }
        
@@ -1856,7 +1926,7 @@ function renderSalesGroupedByBizDay(rows, filterDay /* 'YYYY-MM-DD' or null */){
         const id  = row?.dataset.id;
         if(!id) return;
         if(!confirm('この売上を削除しますか？')) return;
-        try{ await deleteDoc(doc(salesCol, id)); }catch(e){ alert('削除に失敗しました: ' + (e?.message||e)); }
+        try{ await deleteDoc(doc(salesCol, id)); }catch(e){ window.logSystemError('ERR-DB-104', e); alert('削除に失敗しました: ' + (e?.message||e)); }
       });
     });
 
@@ -1883,7 +1953,7 @@ function renderSalesGroupedByBizDay(rows, filterDay /* 'YYYY-MM-DD' or null */){
       const oldTxt = bulkBtn.textContent;
       bulkBtn.textContent = '削除中…';
       try{ await Promise.all(ids.map(id => deleteDoc(doc(salesCol, id)))); }
-      catch(e){ alert('一括削除に失敗しました: ' + (e?.message||e)); }
+      catch(e){ window.logSystemError('ERR-DB-104', e); alert('一括削除に失敗しました: ' + (e?.message||e)); }
       finally{ bulkBtn.textContent = oldTxt; }
     });
   });
@@ -2848,6 +2918,7 @@ function openSalesEditModal(rec){
       );
       close();
     }catch(e){
+      window.logSystemError('ERR-DB-104', e);
       alert('保存に失敗しました: ' + (e?.message || e));
     }
   });
@@ -3855,6 +3926,7 @@ seatSalesSend?.addEventListener('click', async ()=>{
     tabTimer.click();
   }catch(e){
     console.error('[sales] write failed', e);
+    window.logSystemError('ERR-DB-104', e);
     alert('登録に失敗しました: ' + (e?.message || e));
   }
 });
