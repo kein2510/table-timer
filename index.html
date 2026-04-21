@@ -1092,7 +1092,73 @@ main > section, main > .panel, main .panel {
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
       <button type="button" class="sales-pill" onclick="location.hash='#admin'">← 戻る</button>
       <h2 style="margin:0">システムログ（エラー記録）</h2>
+      <button type="button" class="sales-pill secondary" style="margin-left:auto" onclick="location.hash='#admin-error-codes'">エラーコード表</button>
     </div>
+    <div id="adminErrorCodes" class="sales-card" style="display:none">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <button type="button" class="sales-pill" onclick="location.hash='#admin-logs'">← ログに戻る</button>
+      <h2 style="margin:0">エラーコード表</h2>
+    </div>
+    
+    <div class="payoutsPanel" style="overflow-x:auto; margin-top:12px;">
+      <table style="width:100%; border-collapse:collapse; text-align:left; min-width:600px;">
+        <thead>
+          <tr style="background:#ffffff10;">
+            <th style="padding:12px; border-bottom:1px solid var(--panel-bd);">エラーコード</th>
+            <th style="padding:12px; border-bottom:1px solid var(--panel-bd);">発生箇所 / エラー内容</th>
+            <th style="padding:12px; border-bottom:1px solid var(--panel-bd);">想定される原因</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-AUTH-001</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">データベース接続・認証エラー</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">通信環境の切断、Firebaseの初期設定不備、認証無効化</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-101</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">卓タイマー・座席状態の保存失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">オフライン、DBの権限エラー</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-102</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">従業員データ(追加/編集/削除)の保存失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">同上（名簿マスターの更新時）</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-103</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">商品データ(追加/編集/削除)の保存失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">同上（商品マスターの更新時）</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-104</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">売上データ(登録/編集/削除)の保存失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">同上（売上処理時）</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-105</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">給料データ(確定/取消)の保存失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">同上（給料配当の確定時）</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-106</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">未払いデータ(支払済処理)の更新失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">同上（未払い者の支払済ボタン押下時）</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-DB-107</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-weight:700;">出勤状態（控室）の更新失敗</td>
+            <td style="padding:12px; border-bottom:1px dashed var(--bd-dash); font-size:12px; color:var(--text-muted);">同上（出勤/退勤の切り替え時）</td>
+          </tr>
+          <tr>
+            <td style="padding:12px; border-bottom:none; color:var(--state-danger); font-weight:bold; white-space:nowrap;">ERR-SYS-999</td>
+            <td style="padding:12px; border-bottom:none; font-weight:700;">予期せぬシステムエラー</td>
+            <td style="padding:12px; border-bottom:none; font-size:12px; color:var(--text-muted);">想定外のバグ、JavaScriptの実行エラー（自動捕捉）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
     <div class="payoutsPanel">
       <div class="payoutsHead">
         <span style="font-size:12px;color:var(--text-muted)">※最新50件のエラーを表示</span>
@@ -1262,7 +1328,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const h = hash || '#admin';
 
   // いったん全部隠す
-  ['adminHome','adminStaffList','adminStaffAdd','adminProdList','adminProdAdd','adminSales','adminPayroll','adminPayouts','adminAnalytics','adminLogs'].forEach(id=>{
+  ['adminHome','adminStaffList','adminStaffAdd','adminProdList','adminProdAdd','adminSales','adminPayroll','adminPayouts','adminAnalytics','adminLogs','adminErrorCodes'].forEach(id=>{
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
   });
@@ -1278,6 +1344,7 @@ document.addEventListener('DOMContentLoaded', () => {
   else if (h.startsWith('#admin-payouts')) target = 'adminPayouts';
   else if (h.startsWith('#admin-analytics')) target = 'adminAnalytics';
   else if (h.startsWith('#admin-logs')) target = 'adminLogs';
+  else if (h.startsWith('#admin-error-codes')) target = 'adminErrorCodes';
 
   // ★ 未払い者ページだけは flex、それ以外は block
   const el = document.getElementById(target);
