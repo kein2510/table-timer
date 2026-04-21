@@ -1094,7 +1094,16 @@ main > section, main > .panel, main .panel {
       <h2 style="margin:0">システムログ（エラー記録）</h2>
       <button type="button" class="sales-pill secondary" style="margin-left:auto" onclick="location.hash='#admin-error-codes'">エラーコード表</button>
     </div>
-    <div id="adminErrorCodes" class="sales-card" style="display:none">
+    
+    <div class="payoutsPanel">
+      <div class="payoutsHead">
+        <span style="font-size:12px;color:var(--text-muted)">※最新50件のエラーを表示</span>
+      </div>
+      <div id="syslogList" style="max-height:60vh; overflow-y:auto; padding-right:8px;"></div>
+    </div>
+  </div>
+
+  <div id="adminErrorCodes" class="sales-card" style="display:none">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
       <button type="button" class="sales-pill" onclick="location.hash='#admin-logs'">← ログに戻る</button>
       <h2 style="margin:0">エラーコード表</h2>
@@ -1157,13 +1166,6 @@ main > section, main > .panel, main .panel {
           </tr>
         </tbody>
       </table>
-    </div>
-  </div>
-    <div class="payoutsPanel">
-      <div class="payoutsHead">
-        <span style="font-size:12px;color:var(--text-muted)">※最新50件のエラーを表示</span>
-      </div>
-      <div id="syslogList" style="max-height:60vh; overflow-y:auto; padding-right:8px;"></div>
     </div>
   </div>
 </section>
