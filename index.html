@@ -3507,6 +3507,17 @@ if (!window.__ANA_WATCHED__) {
       </div>
       <div id="prodGrid" class="prodGrid"></div>
       <div class="seat-sales-columns">
+        <section class="seat-sales-panel" aria-labelledby="seatDraftHeading">
+          <div class="seat-sales-heading">
+            <h4 id="seatDraftHeading">追加注文（未登録）</h4>
+          </div>
+          <div class="salesList" id="seatSalesList"></div>
+          <div class="seat-sales-sum">
+            <span>今回の登録金額</span>
+            <strong id="seatSalesTotal">¥0</strong>
+          </div>
+        </section>
+
         <section class="seat-sales-panel saved" aria-labelledby="seatRegisteredHeading">
           <div class="seat-sales-heading">
             <h4 id="seatRegisteredHeading">登録済み売上</h4>
@@ -3520,17 +3531,6 @@ if (!window.__ANA_WATCHED__) {
             <strong id="seatRegisteredTotal" aria-live="polite">¥0</strong>
           </div>
           <div id="seatRegisteredNote" role="status"></div>
-        </section>
-
-        <section class="seat-sales-panel" aria-labelledby="seatDraftHeading">
-          <div class="seat-sales-heading">
-            <h4 id="seatDraftHeading">追加注文（未登録）</h4>
-          </div>
-          <div class="salesList" id="seatSalesList"></div>
-          <div class="seat-sales-sum">
-            <span>今回の登録金額</span>
-            <strong id="seatSalesTotal">¥0</strong>
-          </div>
         </section>
       </div>
       <div class="sale-actions">
