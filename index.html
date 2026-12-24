@@ -804,6 +804,47 @@ main > section, main > .panel, main .panel {
 #modalWrap .modal.is-saving{pointer-events:none;}
 #modalWrap button:disabled{opacity:.45;cursor:not-allowed;}
 @media(max-width:600px){.seat-check-fields{grid-template-columns:1fr;}}
+/* ===== 現在の利用回：登録済み売上と追加注文を分ける ===== */
+#seatSales.show{max-height:none;gap:10px;}
+.seat-sales-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;}
+.seat-sales-panel{min-width:0;padding:12px;border:1px solid var(--card-bd);border-radius:10px;
+  background:rgb(var(--card-rgb)/var(--card-a));}
+.seat-sales-panel.saved{border-color:#22c55e55;}
+.seat-sales-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+.seat-sales-heading h4{margin:0;color:var(--text-strong);font-size:14px;}
+#seatRegisteredCount{font-size:12px;color:var(--text-muted);white-space:nowrap;}
+#seatRegisteredList{max-height:248px;overflow:auto;overscroll-behavior:contain;}
+.seat-registered-table{border-collapse:collapse;width:100%;font-size:13px;}
+.seat-registered-table th,.seat-registered-table td{padding:7px 6px;border-bottom:1px solid var(--bd-light);text-align:right;white-space:nowrap;}
+.seat-registered-table th{position:sticky;top:0;z-index:1;background:rgb(var(--card-rgb));color:var(--text-muted);font-weight:600;font-size:12px;}
+.seat-registered-table th:first-child,.seat-registered-table td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;}
+.seat-sales-empty{font-size:13px;padding:10px 4px;color:var(--text-weak);}
+.seat-sales-empty.ok{color:#86efac;}
+.seat-sales-empty.pending{color:#fcd34d;}
+.seat-sales-sum{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;margin-top:8px;
+  border-top:1px solid var(--bd-light);font-size:14px;font-weight:700;}
+.seat-sales-sum strong{font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.seat-sales-panel.saved .seat-sales-sum strong{color:#86efac;}
+#seatRegisteredNote{font-size:12px;color:#fcd34d;margin-top:5px;}
+#seatRegisteredNote:empty{display:none;}
+#seatSales .salesItem{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center;
+  padding:8px 0;border-bottom:1px solid var(--bd-light);font-size:13px;}
+#seatSales .salesItem>div:first-child{overflow-wrap:anywhere;}
+#seatSales .salesItem .yen{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+#seatSales .qtyCtrl{display:flex;gap:4px;align-items:center;}
+#seatSales .qtyCtrl button{padding:4px 8px;}
+#seatSales .qtyCtrl input{width:46px;min-width:0;padding:5px 4px;border:1px solid var(--field-bd);border-radius:6px;
+  background:rgb(var(--field-rgb)/var(--field-a));color:var(--text-strong);text-align:center;}
+#seatSalesList{max-height:248px;overflow:auto;}
+#seatSales .sale-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+@media(max-width:1050px){.seat-sales-columns{grid-template-columns:1fr;}}
+@media(max-width:600px){
+  #seatSales .salesItem{grid-template-columns:minmax(0,1fr) auto;}
+  #seatSales .salesItem .qtyCtrl{grid-row:2;grid-column:1;}
+  #seatSales .salesItem .yen:last-child{grid-row:2;grid-column:2;}
+  .seat-registered-table{font-size:12px;}
+  .seat-registered-table th,.seat-registered-table td{padding:6px 4px;}
+}
 </style>
 
 </head>
@@ -3465,13 +3506,36 @@ if (!window.__ANA_WATCHED__) {
         <input id="prodSearch" class="prodSearch" placeholder="商品を検索（例: 指名, ボトル, 同伴）">
       </div>
       <div id="prodGrid" class="prodGrid"></div>
-      <div class="salesList" id="seatSalesList"></div>
-      <div class="salesFoot">
-        <div class="salesTotalBig">合計：<span id="seatSalesTotal">¥0</span></div>
-        <div class="btns">
-          <button id="seatSalesSend" class="sales-pill" type="button">登録</button>
-          <button id="seatSalesBack" class="sales-pill secondary" type="button">← タイマーに戻る</button>
-        </div>
+      <div class="seat-sales-columns">
+        <section class="seat-sales-panel saved" aria-labelledby="seatRegisteredHeading">
+          <div class="seat-sales-heading">
+            <h4 id="seatRegisteredHeading">登録済み売上</h4>
+            <span id="seatRegisteredCount"></span>
+          </div>
+          <div id="seatRegisteredList">
+            <div class="seat-sales-empty">登録済みの売上はありません</div>
+          </div>
+          <div class="seat-sales-sum">
+            <span>登録済み累計</span>
+            <strong id="seatRegisteredTotal" aria-live="polite">¥0</strong>
+          </div>
+          <div id="seatRegisteredNote" role="status"></div>
+        </section>
+
+        <section class="seat-sales-panel" aria-labelledby="seatDraftHeading">
+          <div class="seat-sales-heading">
+            <h4 id="seatDraftHeading">追加注文（未登録）</h4>
+          </div>
+          <div class="salesList" id="seatSalesList"></div>
+          <div class="seat-sales-sum">
+            <span>今回の登録金額</span>
+            <strong id="seatSalesTotal">¥0</strong>
+          </div>
+        </section>
+      </div>
+      <div class="sale-actions">
+        <button id="seatSalesBack" class="sales-pill secondary" type="button">← タイマーに戻る</button>
+        <button id="seatSalesSend" class="sales-pill" type="button">登録</button>
       </div>
     </div>
 
@@ -3644,7 +3708,7 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
   const suggCast=$('#suggCast'), suggBoy=$('#suggBoy');
   const noCastI=$('#noCast'), noBoyI=$('#noBoy'), noSalesI=$('#noSales');
   let currentId=null, lastFocus=null, editingSeat=null, modalBusy=false, seatSyncReady=false;
-  const recentCommittedSales = new Set();
+  const recentCommittedSales = new Map();
 
   function registeredSales(s){
     if(!s.visitId) return [];
@@ -3653,6 +3717,63 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
     const actual = new Set((window.SALES_ROWS_CACHE||[])
       .filter(r=>r.visitId===s.visitId && r.seatId===s.id).map(r=>r.id));
     return ids.filter(id=>actual.has(id)||recentCommittedSales.has(id));
+  }
+  // 登録済み明細は現在の卓・現在の利用ID・実際の登録IDがすべて一致するものだけ。
+  // 追加注文用のローカルカートには戻さず、二重登録を防止する。
+  function registeredSeatSummary(s){
+    const ids=registeredSales(s);
+    const byId=new Map((window.SALES_ROWS_CACHE||[]).map(r=>[r.id,r]));
+    const records=ids.map(id=>{
+      const record=byId.get(id)||recentCommittedSales.get(id);
+      return record&&record.seatId===s.id&&record.visitId===s.visitId?record:null;
+    }).filter(Boolean);
+
+    const grouped=new Map();
+    let total=0, amountFromLines=0;
+    records.forEach(rec=>{
+      let rowTotal=0;
+      (Array.isArray(rec.rows)?rec.rows:[]).forEach(it=>{
+        const product=String(it?.product||'').trim();
+        const unitPrice=Number(it?.unitPrice), qty=Number(it?.qty);
+        if(!product||!Number.isFinite(unitPrice)||unitPrice<0||!Number.isFinite(qty)||qty<=0) return;
+        const key=JSON.stringify([product,unitPrice]);
+        const line=grouped.get(key)||{product,unitPrice,qty:0,amount:0};
+        line.qty+=qty;line.amount+=unitPrice*qty;
+        grouped.set(key,line);
+        rowTotal+=unitPrice*qty;
+      });
+      amountFromLines+=rowTotal;
+      const storedTotal=rec.total==null?NaN:Number(rec.total);
+      total+=Number.isFinite(storedTotal)?storedTotal:rowTotal;
+    });
+    const lines=[...grouped.values()].sort((a,b)=>a.product.localeCompare(b.product,'ja')||a.unitPrice-b.unitPrice);
+    return {lines,total,count:records.length,expected:ids.length,
+      complete:!!window.__seatSalesCacheReady&&records.length===ids.length,
+      mismatch:Math.abs(total-amountFromLines)>.01};
+  }
+  function renderRegisteredSeatSales(s){
+    const list=$('#seatRegisteredList'), count=$('#seatRegisteredCount'),
+      sum=$('#seatRegisteredTotal'),note=$('#seatRegisteredNote');
+    if(!list||!count||!sum||!note||!s) return;
+
+    const data=registeredSeatSummary(s);
+    count.textContent=data.complete?data.count+'件':data.count+'件確認中';
+    sum.textContent=data.complete?yen(data.total):data.count?yen(data.total)+'（暫定）':'—';
+    let message='', cls='';
+    if(data.lines.length){
+      const body=data.lines.map(it=>`<tr><td>${esc(it.product)}</td><td>${yen(it.unitPrice)}</td><td>${it.qty.toLocaleString('ja-JP')}</td><td>${yen(it.amount)}</td></tr>`).join('');
+      const table=`<table class="seat-registered-table"><thead><tr><th scope="col">商品</th><th scope="col">単価</th><th scope="col">数量</th><th scope="col">金額</th></tr></thead><tbody>${body}</tbody></table>`;
+      if(list.innerHTML!==table) list.innerHTML=table;
+    }else{
+      if(!data.complete){message='登録済み売上の同期を待っています';cls='pending';}
+      else if(data.count){message='登録データはありますが、商品明細がありません';cls='pending';}
+      else if(s.noSales===true){message='売上なしで確認済み';cls='ok';}
+      else message='登録済みの売上はありません';
+      const html=`<div class="seat-sales-empty ${cls}">${message}</div>`;
+      if(list.innerHTML!==html) list.innerHTML=html;
+    }
+    note.textContent=!data.complete?'同期中：現在取得できている明細のみ表示しています。':
+      data.mismatch?'保存済みの合計金額と商品明細の合計が異なります。幹部の売上一覧を確認してください。':'';
   }
   function checkItems(s, hasDraft=false){
     const count=registeredSales(s).length;
@@ -3856,6 +3977,7 @@ function render(){
     const draft=loadSeatSales(s.id);
     const stale=getStaleSeatCart(s.id);
     const savedCount=registeredSales(s).length;
+    renderRegisteredSeatSales(s);
     const preview={...s,...form};
     const msg=$('#seatCheckMessage');
     castI.disabled=modalBusy||form.noCast;
@@ -4034,7 +4156,11 @@ function render(){
       });
       serverCommitted=true;
       // 取引成功後に初めてローカルの卓と下書きを更新する。
-      if(saleRef) recentCommittedSales.add(saleRef.id);
+      if(saleRef) recentCommittedSales.set(saleRef.id,{
+        id:saleRef.id,seatId:id,visitId:next.visitId,
+        rows:cart.map(it=>({product:it.product,unitPrice:it.unitPrice,qty:it.qty})),
+        total:cart.reduce((a,b)=>a+b.unitPrice*b.qty,0)
+      });
       Object.assign(local,next);
       if(mode==='sale'||mode==='clear') clearSeatSales(id);
       else if(cart.length) saveSeatSales(id,cart); // 利用IDを初めて取得した場合も下書きを引き継ぐ
@@ -4044,7 +4170,7 @@ function render(){
       setModalBusy(false);
       if(mode==='sale'){
         alert(form.noSales?'売上なしで登録しました。':'売上を登録しました。');
-        tabTimer.click();
+        // 登録後も売上タブを維持し、今回分が登録済み明細に移ったことを確認できるようにする。
       }else closeModal();
     }catch(e){
       if(!(e instanceof SeatCheckError)){
