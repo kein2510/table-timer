@@ -776,6 +776,34 @@ main > section, main > .panel, main .panel {
 #vip { display: none !important; }
 
 
+/* ===== 卓ごとの入力・登録チェック ===== */
+.seat-checks{display:flex;flex-wrap:wrap;gap:4px;margin:1px 0 2px;}
+.seat-checks:empty{display:none;}
+.seat-check{display:inline-flex;align-items:center;white-space:nowrap;padding:2px 6px;
+  border:1px solid;border-radius:6px;font-size:11px;line-height:1.4;font-weight:700;}
+.seat-check.missing{color:#fca5a5;background:#ef44441a;border-color:#ef444477;}
+.seat-check.ok{color:#86efac;background:#22c55e1a;border-color:#22c55e66;}
+.seat-check.none{color:#cbd5e1;background:#94a3b81a;border-color:#94a3b866;}
+.seat-check.pending{color:#fcd34d;background:#f59e0b1a;border-color:#f59e0b77;}
+.seat-check-form{display:grid;gap:8px;margin:8px 0;padding:10px;
+  background:rgb(var(--card-rgb)/var(--card-a));border:1px solid var(--card-bd);border-radius:10px;}
+.seat-check-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;}
+.seat-check-field{display:grid;gap:5px;min-width:0;}
+.seat-check-field input:not([type=checkbox]){width:100%;min-width:0;padding:8px 10px;
+  border:1px solid var(--field-bd);background:rgb(var(--field-rgb)/var(--field-a));
+  border-radius:8px;color:var(--text-strong);}
+.seat-check-option{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;}
+.seat-check-option input{accent-color:var(--state-ok);width:16px;height:16px;margin:0;}
+.seat-check-field input:disabled{opacity:.5;cursor:not-allowed;}
+.seat-check-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;}
+#seatCheckMessage{font-size:12px;color:var(--text-muted);}
+#seatCheckMessage.warn{color:#fca5a5;}
+#staleSeatCart{padding:8px;border:1px solid #f59e0b88;border-radius:8px;color:#fcd34d;font-size:12px;}
+#staleSeatCart[hidden]{display:none;}
+#modalWrap .modal{max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain;}
+#modalWrap .modal.is-saving{pointer-events:none;}
+#modalWrap button:disabled{opacity:.45;cursor:not-allowed;}
+@media(max-width:600px){.seat-check-fields{grid-template-columns:1fr;}}
 </style>
 
 </head>
@@ -1176,7 +1204,7 @@ main > section, main > .panel, main .panel {
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
   import {
    getFirestore, collection, doc, setDoc, serverTimestamp,
-   onSnapshot, deleteDoc, arrayUnion
+   onSnapshot, deleteDoc, arrayUnion, addDoc
    } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
   // ---- Firebase init（重複なし）----
@@ -2760,7 +2788,7 @@ window.renderSalesIndex           = renderSalesIndex;
 window.renderSalesGroupedByBizDay = renderSalesGroupedByBizDay;
 
 // 新しい順で表示
-onSnapshot(salesCol, (qs)=>{
+onSnapshot(salesCol, {includeMetadataChanges:true}, (qs)=>{
   const rows=[];
   qs.forEach(d=>{
     const data = d.data() || {};
@@ -2778,7 +2806,9 @@ onSnapshot(salesCol, (qs)=>{
 
   
   SALES_ROWS_CACHE = rows;                    // ★
-  window.SALES_ROWS_CACHE = rows; 
+  window.SALES_ROWS_CACHE = rows;
+  window.__seatSalesCacheReady = !qs.metadata.fromCache;
+  window.dispatchEvent(new Event("alex-seat-sales-changed"));
 
 // 現在のハッシュに応じて描画
 const day = getSalesDayFromHash(); // 例: "2025-10-30" or null
@@ -3402,6 +3432,34 @@ if (!window.__ANA_WATCHED__) {
       <button id="tabSales" class="salesTabBtn" type="button">売上</button>
     </div>
 
+    <!-- タイマー・売上どちらでも入力漏れを確認できる共通欄 -->
+    <div class="seat-check-form">
+      <div class="seat-check-fields">
+        <div class="seat-check-field">
+          <input id="cast" placeholder="キャスト（カンマ区切り）" list="castList" aria-label="キャスト" />
+          <label class="seat-check-option"><input type="checkbox" id="noCast"> キャストなし</label>
+        </div>
+        <div class="seat-check-field">
+          <input id="boy" placeholder="担当ボーイ" list="boyList" aria-label="担当ボーイ" />
+          <label class="seat-check-option"><input type="checkbox" id="noBoy"> ボーイなし</label>
+        </div>
+      </div>
+      <datalist id="castList"></datalist>
+      <datalist id="boyList"></datalist>
+      <div class="seat-check-foot">
+        <label class="seat-check-option"><input type="checkbox" id="noSales"> 売上なし</label>
+        <div id="seatCheckPreview" class="seat-checks" aria-live="polite"></div>
+      </div>
+      <div id="seatCheckMessage" role="status"></div>
+      <div id="staleSeatCart" hidden>
+        <div id="staleSeatCartMessage"></div>
+        <div class="btns" style="margin-top:6px">
+          <button id="recoverSeatCart" type="button">現在の卓に引き継ぐ</button>
+          <button id="discardSeatCart" type="button" class="secondary">古い明細を破棄</button>
+        </div>
+      </div>
+    </div>
+
     <div id="seatSales" class="seatSales" aria-hidden="true">
       <div class="row">
         <input id="prodSearch" class="prodSearch" placeholder="商品を検索（例: 指名, ボトル, 同伴）">
@@ -3415,13 +3473,6 @@ if (!window.__ANA_WATCHED__) {
           <button id="seatSalesBack" class="sales-pill secondary" type="button">← タイマーに戻る</button>
         </div>
       </div>
-    </div>
-
-    <div class="row">
-      <input id="cast" placeholder="キャスト（カンマ区切り）" list="castList" />
-      <input id="boy"  placeholder="担当ボーイ"            list="boyList" />
-      <datalist id="castList"></datalist>
-      <datalist id="boyList"></datalist>
     </div>
 
     <div class="row chips">
@@ -3461,7 +3512,7 @@ if (!window.__ANA_WATCHED__) {
     </div>
 
     <div class="row btns" style="justify-content:space-between">
-      <button id="saveMeta" class="secondary" type="button">キャスト/ボーイを保存</button>
+      <button id="saveMeta" class="secondary" type="button">入力内容を保存</button>
       <div>
         <button id="seatClear" class="danger" type="button">クリア（空席）</button>
         <button id="close" class="secondary" type="button">閉じる</button>
@@ -3489,7 +3540,7 @@ if (!window.__ANA_WATCHED__) {
 <script type="module">
   import { getApps } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
   import {
-    getFirestore, collection, doc, setDoc, onSnapshot, serverTimestamp, addDoc
+    getFirestore, collection, doc, setDoc, onSnapshot, serverTimestamp, runTransaction
   } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
   // 文字エスケープ（このモジュール用に定義）
 const esc = s => String(s).replace(/[&<>"']/g, m => ({
@@ -3515,24 +3566,8 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
   const dutyCol  = collection(db, 'rooms', ROOM_ID, 'duty');
   const payrollCol = collection(db,'rooms',ROOM_ID,'payroll');
 
-  // このブロックでも pushSeatToFS が必要（別スコープなので再定義）
-  async function pushSeatToFS(s){
-    try{
-      await setDoc(
-        doc(seatsCol, s.id),
-        {
-          id:s.id, group:s.group, label:s.label||'',
-          cast:s.cast||'', boy:s.boy||'',
-          end: s.end ?? null, finished: !!s.finished,
-          extendCount: Number(s.extendCount||0),
-          updatedAt: serverTimestamp(),
-        },
-        { merge:true }
-      );
-    }catch(e){ console.error('[seats] write failed', e); }
-  }
-
-  /* ←以下、あなたの既存コード（座席・UI 等）をそのまま続ける */
+  // 売上と卓の状態は同じトランザクションで確定する。
+  const salesColForTimer = collection(db, 'rooms', ROOM_ID, 'sales');
 
   /* === 設定 ほか（ここは従来どおり）=== */
 
@@ -3563,6 +3598,37 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
     return a;
   })();
 
+  // 旧データを壊さず、新しいチェック項目だけ追加する。
+  function normalizeSeat(s){
+    const cast = normalizeCast(s.cast).join(', ');
+    const boy = String(s.boy || '').trim();
+    return {...s, cast, boy,
+      end: typeof s.end === 'number' && Number.isFinite(s.end) ? s.end : null,
+      finished: !!s.finished, extendCount: Number(s.extendCount || 0),
+      visitId: typeof s.visitId === 'string' ? s.visitId : '',
+      seatRevision: typeof s.seatRevision === 'string' ? s.seatRevision : '',
+      noCast: !cast && s.noCast === true,
+      noBoy: !boy && s.noBoy === true,
+      noSales: s.noSales === true,
+      saleIds: Array.isArray(s.saleIds) ? [...new Set(s.saleIds.filter(x=>typeof x==='string' && x && !x.includes('/')))] : []
+    };
+  }
+  function normalizeCast(value){
+    return [...new Set(String(value || '').split(/[,、，]/).map(v=>v.trim()).filter(Boolean))];
+  }
+  function hasVisit(s){
+    return !!(s.visitId || s.end || s.finished || s.cast || s.boy || s.noCast || s.noBoy || s.noSales || s.saleIds?.length);
+  }
+  function emptySeat(s){
+    return normalizeSeat({id:s.id,group:s.group,label:s.label,cast:'',boy:'',end:null,finished:false,extendCount:0});
+  }
+  function expired(s){ return !!(s.end && s.end <= Date.now()); }
+  function seatFingerprint(s){
+    const v=normalizeSeat(s);
+    return JSON.stringify([v.seatRevision,v.visitId,v.cast,v.boy,v.end,v.finished,v.extendCount,
+      v.noCast,v.noBoy,v.noSales,[...v.saleIds].sort()]);
+  }
+  seats.forEach(s=>Object.assign(s,normalizeSeat(s)));
   const save = () => localStorage.setItem(LS_PREFIX+'seats.v3', JSON.stringify(seats));
 
 
@@ -3576,14 +3642,55 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
   const wrap=$('#modalWrap'), title=$('#modalTitle');
   const castI=$('#cast'), boyI=$('#boy'), manI=$('#manual');
   const suggCast=$('#suggCast'), suggBoy=$('#suggBoy');
-  let currentId=null, lastFocus=null;
+  const noCastI=$('#noCast'), noBoyI=$('#noBoy'), noSalesI=$('#noSales');
+  let currentId=null, lastFocus=null, editingSeat=null, modalBusy=false, seatSyncReady=false;
+  const recentCommittedSales = new Set();
+
+  function registeredSales(s){
+    if(!s.visitId) return [];
+    const ids=s.saleIds || [];
+    if(!window.__seatSalesCacheReady) return ids;
+    const actual = new Set((window.SALES_ROWS_CACHE||[])
+      .filter(r=>r.visitId===s.visitId && r.seatId===s.id).map(r=>r.id));
+    return ids.filter(id=>actual.has(id)||recentCommittedSales.has(id));
+  }
+  function checkItems(s, hasDraft=false){
+    const count=registeredSales(s).length;
+    return [
+      {label:'キャスト',state:s.cast?'ok':s.noCast?'none':'missing',text:s.cast?'入力済み':s.noCast?'なし':'未入力'},
+      {label:'ボーイ',state:s.boy?'ok':s.noBoy?'none':'missing',text:s.boy?'入力済み':s.noBoy?'なし':'未入力'},
+      {label:'売上',state:hasDraft?'pending':count?'ok':s.noSales?'none':'missing',
+        text:hasDraft?(count?'追加未登録':'未登録（下書き）'):count?'登録済み':s.noSales?'なし':'未登録'}
+    ];
+  }
+  function checksHTML(s, hasDraft=false){
+    return checkItems(s,hasDraft).map(x=>`<span class="seat-check ${x.state}">${x.label}：${x.text}</span>`).join('');
+  }
+  function cardChecksHTML(s){
+    const draft=loadSeatSales(s.id).length>0;
+    const stale=getStaleSeatCart(s.id);
+    return (hasVisit(s)||draft?checksHTML(s,draft):'')+
+      (stale?'<span class="seat-check pending">前回明細：要確認</span>':'');
+  }
+  function refreshCardChecks(){
+    floor.querySelectorAll('[data-id]').forEach(el=>{
+      const s=seats.find(x=>x.id===el.dataset.id);
+      const node=el.querySelector('.seat-checks');
+      if(s && node) node.innerHTML=cardChecksHTML(s);
+    });
+  }
+  window.addEventListener('alex-seat-sales-changed',()=>{
+    if(window.__seatSalesCacheReady) recentCommittedSales.clear();
+    refreshCardChecks();
+    if(currentId && !modalBusy) updateSeatCheckUI();
+  });
   const pageRoots=document.querySelectorAll('header, main');
 
   function cardHTML(s){
     const nameByGroup={red:'VIP',blue:'ノーマル',vip:'超VIP',heli:'ヘリ'};
     const num=(s.id.match(/\d+/)||[''])[0];
     const label=`${nameByGroup[s.group]||s.label} ${num}`;
-    const endAt=s.end?`～ ${formatClock(s.end)}`:'';
+    const endAt=s.end&&!expired(s)?`～ ${formatClock(s.end)}`:'';
     const ext = (s.extendCount||0)>0 ? `<span class="extBadge">延×${s.extendCount}</span>` : '';
     return `
       <div class="line1">
@@ -3591,9 +3698,10 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
         <span class="endAt">${endAt}</span>
       </div>
       <div class="timer"><span class="remain">${
-        s.end ? formatRemain(s.end-Date.now()) : (s.finished ? '終了' : '空')
+        s.end && !expired(s) ? formatRemain(s.end-Date.now()) : (s.finished || expired(s) ? '終了' : (hasVisit(s) ? '利用中' : '空'))
       }</span>${ext}</div>
-      <div class="meta">${(s.cast||'')}${s.boy?' ｜ '+s.boy:''}</div>`;
+      <div class="seat-checks">${cardChecksHTML(s)}</div>
+      <div class="meta">${esc(s.cast||'')}${s.boy?' ｜ '+esc(s.boy):''}</div>`;
   }
   function addVipSeat(s){
     const d=document.createElement('div');
@@ -3622,21 +3730,29 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
   }
 
   // === Firestoreから座席状態を購読して seats[] に反映 ===
-onSnapshot(seatsCol, (qs)=>{
-  const byId = new Map(seats.map(x => [x.id, x]));  // 既存配列をベースに上書き
+onSnapshot(seatsCol, {includeMetadataChanges:true}, (qs)=>{
+  const byId = new Map(seats.map(x => [x.id, x]));
+  const seen=new Set();
   qs.forEach(docSnap=>{
-    const d = docSnap.data() || {};
-    const target = byId.get(docSnap.id);
-    if (target){
-      target.cast = d.cast || '';
-      target.boy  = d.boy  || '';
-      target.end  = (typeof d.end === 'number' || d.end === null) ? d.end : null;
-      target.finished    = !!d.finished;
-      target.extendCount = Number(d.extendCount||0);
+    const target=byId.get(docSnap.id);
+    if(target){
+      seen.add(docSnap.id);
+      Object.assign(target,normalizeSeat({...emptySeat(target), ...docSnap.data()}));
     }
   });
-  save();     // ローカル保持（復帰用）
-  render();   // UI更新
+  if(!qs.metadata.fromCache){
+    // サーバーに存在しない卓は空席として扱う。旧形式の端末内下書きは別途残す。
+    seats.forEach(s=>{if(!seen.has(s.id))Object.assign(s,emptySeat(s));});
+  }
+  // キャッシュからの通知だけでは登録・空席化を許可しない。
+  seatSyncReady=!qs.metadata.fromCache;
+  save();
+  render();
+  if(currentId && !modalBusy) updateSeatCheckUI();
+}, e=>{
+  seatSyncReady=false;
+  console.error('[seats] subscription failed',e);
+  if(currentId) updateSeatCheckUI();
 });
 
 function render(){
@@ -3682,40 +3798,36 @@ function render(){
       floor.appendChild(wrap);
     });
 
-    // 状態の更新処理（タイマーや検索ハイライトなど）
-    floor.querySelectorAll('[data-id]').forEach(el => {
-      const s = seats.find(x => x.id === el.dataset.id); 
-      const t = el.querySelector('.remain');
-      el.classList.remove('active','warn','danger','highlight');
-      if(s.end){
-        const r = s.end - Date.now();
-        if(r > 0){ 
-          t.textContent = formatRemain(r); 
-          el.classList.add('active'); 
-          if(r <= 3*60*1000) el.classList.add('danger'); 
-          else if(r <= 10*60*1000) el.classList.add('warn'); 
-        } else { 
-          s.end = null; s.finished = true; save(); 
-          t.textContent = '終了'; 
-        }
-      } else { 
-        t.textContent = s.finished ? '終了' : '空'; 
-      }
+    floor.querySelectorAll('[data-id]').forEach(el=>{
+      const s = seats.find(x=>x.id===el.dataset.id);
+      updateSeatTimer(el,s);
       if(q && s.cast && s.cast.includes(q)) el.classList.add('highlight');
     });
-
     renderRoster();
+  }
+
+  function updateSeatTimer(el,s){
+    const t=el.querySelector('.remain');
+    el.classList.remove('active','warn','danger');
+    const endAtEl=el.querySelector('.endAt');
+    const r=s.end ? s.end-Date.now() : 0;
+    if(endAtEl) endAtEl.textContent=r>0?`～ ${formatClock(s.end)}`:'';
+    if(r<=0){
+      // 終了は表示上判定するだけ。利用IDや終了時刻を上書きせず、
+      // 会計が完了して空席化されるまでチェック状況を残す。
+      t.textContent=s.finished||expired(s)?'終了':hasVisit(s)?'利用中':'空';
+      return;
+    }
+    t.textContent=formatRemain(r);
+    el.classList.add('active');
+    if(r<=3*60*1000) el.classList.add('danger');
+    else if(r<=10*60*1000) el.classList.add('warn');
   }
   function tick(){
     nowEl.textContent=new Date().toLocaleString('ja-JP',{hour12:false});
     floor.querySelectorAll('[data-id]').forEach(el=>{
-      const s=seats.find(x=>x.id===el.dataset.id); const t=el.querySelector('.remain');
-      el.classList.remove('active','warn','danger');
-      const endAtEl=el.querySelector('.endAt'); if(endAtEl) endAtEl.textContent=s.end?`～ ${formatClock(s.end)}`:'';
-      if(!s.end){ t.textContent=s.finished?'終了':'空'; return; }
-      const r=s.end-Date.now(); if(r<=0){ s.end=null; s.finished=true; save(); t.textContent='終了'; return; }
-      t.textContent=formatRemain(r); el.classList.add('active');
-      if(r<=3*60*1000) el.classList.add('danger'); else if(r<=10*60*1000) el.classList.add('warn');
+      const s=seats.find(x=>x.id===el.dataset.id);
+      if(s) updateSeatTimer(el,s);
     });
     if(staff.length) renderRoster();
   }
@@ -3723,80 +3835,237 @@ function render(){
   function formatRemain(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;return (h?String(h).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(ss).padStart(2,'0');}
   function formatClock(ts){let ms=null;if(ts==null)return'';if(typeof ts==='number')ms=ts;else if(typeof ts==='string'&&/^\d+$/.test(ts))ms=Number(ts);else if(typeof ts==='object'&&typeof ts.toMillis==='function')ms=ts.toMillis();else if(typeof ts==='object'&&typeof ts.seconds==='number')ms=ts.seconds*1000+Math.floor((ts.nanoseconds||0)/1e6);const d=new Date(ms);if(Number.isNaN(d.getTime()))return'';return d.toLocaleTimeString('ja-JP',{hour12:false,hour:'2-digit',minute:'2-digit'});}
 
-  /* === モーダル === */
+  /* === 卓の入力確認・登録 === */
+  function readSeatForm(){
+    return {
+      cast:noCastI.checked?'':normalizeCast(castI.value).join(', '),
+      boy:noBoyI.checked?'':boyI.value.trim(),
+      noCast:noCastI.checked,noBoy:noBoyI.checked,noSales:noSalesI.checked
+    };
+  }
+  function missingPeople(form){
+    const missing=[];
+    if(!form.cast&&!form.noCast) missing.push('キャスト');
+    if(!form.boy&&!form.noBoy) missing.push('ボーイ');
+    return missing;
+  }
+  function updateSeatCheckUI(){
+    const s=seats.find(x=>x.id===currentId);
+    if(!s||!editingSeat) return;
+    const form=readSeatForm();
+    const draft=loadSeatSales(s.id);
+    const stale=getStaleSeatCart(s.id);
+    const savedCount=registeredSales(s).length;
+    const preview={...s,...form};
+    const msg=$('#seatCheckMessage');
+    castI.disabled=modalBusy||form.noCast;
+    boyI.disabled=modalBusy||form.noBoy;
+    suggCast.querySelectorAll('button').forEach(b=>b.disabled=modalBusy||form.noCast);
+    suggBoy.querySelectorAll('button').forEach(b=>b.disabled=modalBusy||form.noBoy);
+    $('#seatCheckPreview').innerHTML=checksHTML(preview,draft.length>0);
+    const unmet=missingPeople(form);
+    if(!savedCount&&!form.noSales) unmet.push('売上');
+    const staleEdit=seatFingerprint(s)!==seatFingerprint(editingSeat);
+    let message='';
+    if(!seatSyncReady) message='卓情報の同期を待っています。登録・空席化は同期後に行ってください。';
+    else if(staleEdit) message='別端末で卓が更新されました。一度閉じて開き直してください。';
+    else if(stale) message='別の利用回の未登録明細を確認してください。';
+    else if(form.noSales&&(draft.length||savedCount)) message='売上明細・登録済み売上があるため、売上なしにはできません。';
+    else if(unmet.length) message='未確認：'+unmet.join('・')+'。入力するか「なし」を選択してください。';
+    else if(draft.length) message='未登録の商品があります。売上を登録してから空席にしてください。';
+    else message='入力確認完了。空席にできます。';
+    msg.textContent=message;
+    msg.classList.toggle('warn',!seatSyncReady||staleEdit||!!stale||!!unmet.length||!!draft.length||form.noSales&&!!savedCount);
+    $('#staleSeatCart').hidden=!stale;
+    if(stale) $('#staleSeatCartMessage').textContent='前回の利用回の未登録明細が '+stale.items.length+' 種類残っています。重複登録に注意して確認してください。';
+    if(seatSalesSend) seatSalesSend.textContent=form.noSales?'売上なしで登録':'登録';
+    prodGrid.querySelectorAll('button').forEach(b=>b.disabled=modalBusy||form.noSales||!!stale);
+    // ボタンは押した際にも具体的な不足理由を表示する。
+  }
+  function setModalBusy(busy){
+    modalBusy=busy;
+    wrap.querySelector('.modal').classList.toggle('is-saving',busy);
+    wrap.querySelector('.modal').setAttribute('aria-busy',String(busy));
+    wrap.querySelectorAll('button,input').forEach(el=>{
+      if(busy){ el.dataset.wasDisabled=String(el.disabled); el.disabled=true; }
+      else if('wasDisabled' in el.dataset){ el.disabled=el.dataset.wasDisabled==='true'; delete el.dataset.wasDisabled; }
+    });
+    if(!busy) updateSeatCheckUI();
+  }
+  function loadSeatForm(s){
+    editingSeat=normalizeSeat(s);
+    castI.value=s.cast||''; boyI.value=s.boy||'';
+    noCastI.checked=s.noCast===true; noBoyI.checked=s.noBoy===true; noSalesI.checked=s.noSales===true;
+  }
   function openModal(id){
-    lastFocus=document.activeElement; const s=seats.find(x=>x.id===id); currentId=id;
-    const nameByGroup={red:'VIP',blue:'ノーマル',vip:'超VIP',heli:'ヘリ'}; const num=(s.id.match(/\d+/)||[''])[0];
+    if(modalBusy) return;
+    const s=seats.find(x=>x.id===id);
+    if(!s) return;
+    lastFocus=document.activeElement; currentId=id;
+    const nameByGroup={red:'VIP',blue:'ノーマル',vip:'超VIP',heli:'ヘリ'};
+    const num=(s.id.match(/\d+/)||[''])[0];
     title.textContent=`席を編集：${nameByGroup[s.group]||s.label} ${num}`;
-    castI.value=s.cast||''; boyI.value=s.boy||''; manI.value='';
+    loadSeatForm(s); manI.value='';
+    // 旧形式の下書きは最初に開いた時点の利用回にひもづける。
+    const raw=readSeatCart(id);
+    if(raw && raw.scope===null) saveSeatSales(id,raw.items);
+    tabTimer.click();
     pageRoots.forEach(el=>el.setAttribute('inert',''));
     wrap.removeAttribute('aria-hidden'); wrap.hidden=false; wrap.style.display='grid';
-    fillSuggestionBlocks(); requestAnimationFrame(()=>castI.focus());
+    fillSuggestionBlocks(); updateSeatCheckUI();
+    requestAnimationFrame(()=>{if(!castI.disabled)castI.focus();});
   }
   function closeModal(){
-    const fallback=document.getElementById('q')||document.body;
-    if(wrap.contains(document.activeElement)){ (lastFocus && document.contains(lastFocus)?lastFocus:fallback).focus(); }
+    if(modalBusy) return;
     pageRoots.forEach(el=>el.removeAttribute('inert'));
     wrap.setAttribute('aria-hidden','true'); wrap.hidden=true; wrap.style.display='none';
+    currentId=null; editingSeat=null;
+    (lastFocus && document.contains(lastFocus)?lastFocus:$('#q'))?.focus();
   }
-  document.addEventListener('click',e=>{ if(e.target?.id==='close' || e.target===wrap) closeModal(); });
-
-  document.getElementById('saveMeta').addEventListener('click', ()=>{
-    const s=seats.find(x=>x.id===currentId); s.cast=castI.value.trim(); s.boy=boyI.value.trim(); save(); render(); closeModal();
+  document.addEventListener('click',e=>{if(e.target?.id==='close'||e.target===wrap) closeModal();});
+  [castI,boyI].forEach(input=>input.addEventListener('input',updateSeatCheckUI));
+  [[noCastI,castI,'キャスト'],[noBoyI,boyI,'ボーイ']].forEach(([check,input,label])=>{
+    check.addEventListener('change',()=>{
+      if(check.checked&&input.value.trim()){
+        if(!confirm(label+'の入力を消して「なし」にしますか？')) check.checked=false;
+        else input.value='';
+      }
+      updateSeatCheckUI();
+    });
+  });
+  noSalesI.addEventListener('change',()=>{
+    const s=seats.find(x=>x.id===currentId);
+    if(noSalesI.checked && (loadSeatSales(currentId).length||getStaleSeatCart(currentId)||s&&registeredSales(s).length)){
+      noSalesI.checked=false;
+      alert('売上明細または登録済み売上があります。売上なしにはできません。');
+    }
+    updateSeatCheckUI();
   });
 
-// 開始（手入力）
-document.getElementById('start').addEventListener('click', async ()=>{
-  const v=Number(manI.value); if(!v||v<=0) return alert('分数を入力してください');
-  const s=seats.find(x=>x.id===currentId);
-  s.cast=castI.value.trim(); s.boy=boyI.value.trim();
-  s.end=Date.now()+v*60*1000; s.finished=false; s.extendCount=0;
-  save(); render();
-  await pushSeatToFS(s);   // ← await OK
-  closeModal();
-});
+  class SeatCheckError extends Error {}
+  const rejectCheck=message=>{throw new SeatCheckError(message);};
+  function requirePeople(form){
+    const missing=missingPeople(form);
+    if(missing.length) rejectCheck(missing.join('・')+'が未入力です。名前を入力するか「なし」にチェックしてください。');
+  }
+  function validCart(cart){
+    return cart.every(x=>x.product && Number.isInteger(x.qty) && x.qty>0 &&
+      Number.isFinite(x.unitPrice) && x.unitPrice>=0);
+  }
 
-// クイック開始
-document.querySelectorAll('button.quick').forEach(b=>b.addEventListener('click', async ()=>{
-  const mins=Number(b.dataset.min); const s=seats.find(x=>x.id===currentId);
-  s.cast=castI.value.trim(); s.boy=boyI.value.trim();
-  s.end=Date.now()+mins*60*1000; s.finished=false; s.extendCount=0;
-  save(); render();
-  await pushSeatToFS(s);   // ← await OK
-  closeModal();
-}));
+  async function commitSeatChange(mode, minutes=0){
+    if(!currentId||!editingSeat||modalBusy) return;
+    const id=currentId, before=normalizeSeat(editingSeat);
+    const local=seats.find(x=>x.id===id);
+    if(!local) return;
+    const form=readSeatForm();
+    const cart=loadSeatSales(id);
+    const stale=getStaleSeatCart(id);
+    let serverCommitted=false;
+    try{
+      if(!seatSyncReady) rejectCheck('卓情報がまだ同期されていません。接続後にもう一度お試しください。');
+      if(seatFingerprint(local)!==seatFingerprint(before)) rejectCheck('別端末で卓が更新されました。閉じて開き直してください。');
+      if(stale&&(mode==='sale'||mode==='clear'||form.noSales)) rejectCheck('前回の未登録明細を先に確認してください。');
+      if(form.noSales&&cart.length) rejectCheck('未登録の商品があります。売上なしにする前に明細を確認してください。');
+      if(mode==='sale'){
+        requirePeople(form);
+        if(!cart.length&&!form.noSales) rejectCheck('商品を追加するか「売上なし」にチェックしてください。');
+        if(!validCart(cart)) rejectCheck('商品数量または単価を確認してください。');
+      }
+      if(mode==='clear' && (hasVisit(before)||cart.length||form.cast||form.boy||form.noCast||form.noBoy||form.noSales)){
+        requirePeople(form);
+        if(cart.length) rejectCheck('未登録の売上明細があります。売上を登録してから空席にしてください。');
+      }
+      if(mode==='clear'&&!hasVisit(before)&&!cart.length&&!form.cast&&!form.boy&&!form.noCast&&!form.noBoy&&!form.noSales){
+        closeModal();return;
+      }
+      if(mode==='save'&&!hasVisit(before)&&!cart.length&&!form.cast&&!form.boy&&!form.noCast&&!form.noBoy&&!form.noSales){
+        closeModal();return;
+      }
+      // 終了した卓を別のお客様の利用として開始する際は前回の会計を完了させる。
+      // 同じお客様なら延長操作で再開でき、前回の登録状況は維持される。
+      if(mode==='start'&&(before.finished||expired(before)))
+        rejectCheck('終了した卓です。同じお客様は「延長」、新しいお客様は会計確認後に「クリア（空席）」してから開始してください。');
+      if((mode==='start'||mode==='extend')&&(!Number.isFinite(minutes)||minutes<=0||
+        !Number.isFinite(Date.now()+minutes*60000))) rejectCheck('正しい分数を入力してください。');
 
-// 延長
-document.querySelectorAll('button.extend').forEach(b=>b.addEventListener('click', async ()=>{
-  const mins=Number(b.dataset.min); const s=seats.find(x=>x.id===currentId);
-  const base=s.end && s.end>Date.now()? s.end:Date.now();
-  s.end=base+mins*60*1000; s.finished=false;
-  s.extendCount=(s.extendCount||0)+1;
-  if(!s.cast) s.cast=castI.value.trim(); if(!s.boy) s.boy=boyI.value.trim();
-  save(); render();
-  await pushSeatToFS(s);   // ← await OK
-  closeModal();
-}));
+      const ref=doc(seatsCol,id);
+      const saleRef=mode==='sale'&&!form.noSales?doc(salesColForTimer):null;
+      const nextVisit=before.visitId||crypto.randomUUID();
+      const revision=crypto.randomUUID();
+      setModalBusy(true);
+      const next=await runTransaction(db,async tx=>{
+        const snap=await tx.get(ref);
+        const actual=snap.exists()?normalizeSeat({...emptySeat(before),...snap.data()}):emptySeat(before);
+        if(seatFingerprint(actual)!==seatFingerprint(before))
+          rejectCheck('別端末で卓が更新されました。閉じて開き直してください。');
 
-// クリア
-document.getElementById('seatClear')?.addEventListener('click', async ()=>{
-  if (!currentId) return;
-  const s = seats.find(x => x.id === currentId);
-  if (!s) return;
+        // 管理画面で売上を削除された場合も、実在する売上だけで判定する。
+        const sales=await Promise.all(actual.saleIds.map(saleId=>tx.get(doc(salesColForTimer,saleId))));
+        const actualIds=sales.filter(d=>d.exists()&&d.data().seatId===id&&d.data().visitId===actual.visitId).map(d=>d.id);
+        if(form.noSales&&actualIds.length) rejectCheck('この利用回には登録済みの売上があります。「売上なし」を外してください。');
+        if(mode==='clear'&&!form.noSales&&!actualIds.length)
+          rejectCheck('売上が未登録です。売上を登録するか「売上なし」にチェックしてください。');
 
-  // この席だけを空席に
-  s.end = null;
-  s.cast = '';
-  s.boy  = '';
-  s.finished = false;
-  s.extendCount = 0;
+        let result=normalizeSeat({...actual,...form,saleIds:actualIds,visitId:nextVisit,seatRevision:revision});
+        if(mode==='start'){
+          result.end=Date.now()+minutes*60000;result.finished=false;result.extendCount=0;
+        }else if(mode==='extend'){
+          result.end=Math.max(actual.end||0,Date.now())+minutes*60000;
+          result.finished=false;result.extendCount=(actual.extendCount||0)+1;
+        }else if(mode==='clear'){
+          result={...emptySeat(actual),seatRevision:revision};
+        }
+        if(saleRef){
+          const total=cart.reduce((a,b)=>a+b.unitPrice*b.qty,0);
+          if(!Number.isFinite(total)) rejectCheck('売上合計が正しくありません。');
+          result.saleIds=[...actualIds,saleRef.id];
+          result.noSales=false;
+          tx.set(saleRef,{
+            visitId:result.visitId,seatId:id,seatLabel:actual.label||'',
+            cast:normalizeCast(form.cast),boy:form.boy,
+            noCast:form.noCast,noBoy:form.noBoy,
+            rows:cart.map(it=>({product:it.product,unitPrice:it.unitPrice,qty:it.qty})),
+            total,createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+          });
+        }
+        tx.set(ref,{...result,updatedAt:serverTimestamp()},{merge:true});
+        return result;
+      });
+      serverCommitted=true;
+      // 取引成功後に初めてローカルの卓と下書きを更新する。
+      if(saleRef) recentCommittedSales.add(saleRef.id);
+      Object.assign(local,next);
+      if(mode==='sale'||mode==='clear') clearSeatSales(id);
+      else if(cart.length) saveSeatSales(id,cart); // 利用IDを初めて取得した場合も下書きを引き継ぐ
+      save();render();
+      loadSeatForm(local);
+      if(mode==='sale') renderSeatSales(id);
+      setModalBusy(false);
+      if(mode==='sale'){
+        alert(form.noSales?'売上なしで登録しました。':'売上を登録しました。');
+        tabTimer.click();
+      }else closeModal();
+    }catch(e){
+      if(!(e instanceof SeatCheckError)){
+        console.error('[seat transaction] failed',e);
+        window.logSystemError?.(mode==='sale'?'ERR-DB-104':'ERR-DB-103',e);
+      }
+      if(serverCommitted){
+        alert('Firestoreへの登録は完了しましたが、端末の表示更新に失敗しました。再登録せず、ページを再読み込みして確認してください。');
+      }else{
+        alert(e instanceof SeatCheckError?e.message:'登録・保存に失敗しました。入力内容は残っています。接続を確認してください。\n'+(e?.message||e));
+      }
+    }finally{
+      if(modalBusy) setModalBusy(false);
+    }
+  }
 
-  // ローカルとFirestoreもこの席だけ更新
-  save();
-  render();
-  await pushSeatToFS(s);
-  closeModal();
-});
+  $('#saveMeta').addEventListener('click',()=>commitSeatChange('save'));
+  $('#start').addEventListener('click',()=>commitSeatChange('start',Number(manI.value)));
+  document.querySelectorAll('button.quick').forEach(b=>b.addEventListener('click',()=>commitSeatChange('start',Number(b.dataset.min))));
+  document.querySelectorAll('button.extend').forEach(b=>b.addEventListener('click',()=>commitSeatChange('extend',Number(b.dataset.min))));
+  $('#seatClear').addEventListener('click',()=>commitSeatChange('clear'));
 
 /* ====== 席モーダル：売上タブ ====== */
 const SALES_GAS_URL = 'https://script.google.com/macros/s/AKfycbwP_n70AlN5TrYvpVRR_tdaOJ8umm61B7bW_s-RQZ1cCeGBkIai3RlgLrbWK7ztPn5Z/exec';
@@ -3819,6 +4088,7 @@ onSnapshot(pdColForTimer,(qs)=>{
   PRODUCTS_ON = rows.filter(p=>p.active!==false).map(p=>({name:p.name, price:Number(p.price||0)}))
                     .sort((a,b)=> String(a.name).localeCompare(String(b.name),'ja'));
   buildProdGrid();
+  if(currentId) updateSeatCheckUI();
 });
 
 function buildProdGrid(q=''){
@@ -3830,46 +4100,67 @@ function buildProdGrid(q=''){
   `).join('');
   prodGrid.querySelectorAll('.prodChip').forEach(btn=>{
     btn.addEventListener('click',()=>{
+      if(modalBusy||noSalesI.checked||getStaleSeatCart(currentId)) return;
       addItemToSeat(currentId, { product: btn.dataset.name, unitPrice: Number(btn.dataset.price) });
       renderSeatSales(currentId);
     });
   });
 }
-prodSearch?.addEventListener('input', e => buildProdGrid((e.target.value||'').trim()));
+prodSearch?.addEventListener('input', e => {buildProdGrid((e.target.value||'').trim()); updateSeatCheckUI();});
 
 /* 1席ごとの仮売上をローカル保持 */
 /* 1席ごとの仮売上をローカル保持（席モーダルの売上タブ用） */
 const SALES_LS_PREFIX = LS_PREFIX + 'seat.sales.';
 
-function loadSeatSales(seatId){
-  try{
-    const raw = localStorage.getItem(SALES_LS_PREFIX + seatId);
-    const arr = raw ? JSON.parse(raw) : [];
-    // 正規化
-    return (Array.isArray(arr) ? arr : [])
-      .map(it => ({
-        product: String(it.product||''),
-        unitPrice: Number(it.unitPrice||0),
-        qty: Math.max(0, Number(it.qty||0))
-      }))
-      .filter(it => it.product && it.qty > 0);
-  }catch(_){
-    return [];
-  }
+function cleanSeatItems(items){
+  return (Array.isArray(items)?items:[]).map(it=>({
+    product:String(it.product||''),
+    unitPrice:Number(it.unitPrice||0),
+    qty:Math.max(0,Number(it.qty||0))
+  })).filter(it=>it.product&&it.qty>0);
 }
-function saveSeatSales(seatId, items){
-  const clean = (Array.isArray(items) ? items : [])
-    .map(it => ({
-      product: String(it.product||''),
-      unitPrice: Number(it.unitPrice||0),
-      qty: Math.max(0, Number(it.qty||0))
-    }))
-    .filter(it => it.product && it.qty > 0);
-  localStorage.setItem(SALES_LS_PREFIX + seatId, JSON.stringify(clean));
+function cartScope(s){return s.visitId|| (hasVisit(s)?'legacy':'empty:'+s.seatRevision);}
+function readSeatCart(seatId){
+  try{
+    const raw=JSON.parse(localStorage.getItem(SALES_LS_PREFIX+seatId)||'null');
+    if(Array.isArray(raw)) return {scope:null,items:cleanSeatItems(raw)};
+    if(raw&&Array.isArray(raw.items)) return {scope:raw.scope??null,items:cleanSeatItems(raw.items)};
+  }catch(_){}
+  return null;
+}
+function getStaleSeatCart(seatId){
+  const s=seats.find(x=>x.id===seatId), raw=readSeatCart(seatId);
+  return s&&raw&&raw.items.length&&raw.scope!==null&&raw.scope!==cartScope(s)?raw:null;
+}
+function loadSeatSales(seatId){
+  const s=seats.find(x=>x.id===seatId),raw=readSeatCart(seatId);
+  if(!s||!raw||(raw.scope!==null&&raw.scope!==cartScope(s))) return [];
+  return raw.items;
+}
+function saveSeatSales(seatId,items){
+  const s=seats.find(x=>x.id===seatId);
+  if(!s) return;
+  const clean=cleanSeatItems(items);
+  if(!clean.length){clearSeatSales(seatId);return;}
+  localStorage.setItem(SALES_LS_PREFIX+seatId,JSON.stringify({scope:cartScope(s),items:clean}));
 }
 function clearSeatSales(seatId){
-  localStorage.removeItem(SALES_LS_PREFIX + seatId);
+  localStorage.removeItem(SALES_LS_PREFIX+seatId);
 }
+$('#recoverSeatCart').addEventListener('click',()=>{
+  const stale=getStaleSeatCart(currentId);
+  if(!stale||modalBusy) return;
+  const detail=stale.items.map(it=>it.product+' × '+it.qty).join('、');
+  if(!confirm('前回の明細（'+detail+'）を現在の卓に引き継ぎますか？ 既に売上登録済みでないことを確認してください。')) return;
+  noSalesI.checked=false;
+  saveSeatSales(currentId,stale.items);renderSeatSales(currentId);
+});
+$('#discardSeatCart').addEventListener('click',()=>{
+  const stale=getStaleSeatCart(currentId);
+  if(!stale||modalBusy) return;
+  if(!confirm('前回の未登録明細を破棄しますか？')) return;
+  clearSeatSales(currentId);renderSeatSales(currentId);
+});
 
 /* カート操作 */
 function addItemToSeat(seatId, {product, unitPrice, qty=1}){
@@ -3924,9 +4215,9 @@ function renderSeatSales(seatId){
       const v = Number(input.value||0)+1;
       input.value = v; setItemQty(seatId, idx, v); renderSeatSales(seatId); updateSeatSalesTotal(seatId);
     });
-    input?.addEventListener('input',()=>{
-      const v = Math.max(0, Number(input.value||0));
-      setItemQty(seatId, idx, v); updateSeatSalesTotal(seatId);
+    input?.addEventListener('change',()=>{
+      const v = Math.max(0, Math.floor(Number(input.value)||0));
+      setItemQty(seatId, idx, v); renderSeatSales(seatId);
     });
   });
 
@@ -3936,6 +4227,8 @@ function updateSeatSalesTotal(seatId){
   const items = loadSeatSales(seatId);
   const total = items.reduce((a,b)=> a + Number(b.unitPrice||0)*Number(b.qty||0), 0);
   if (seatSalesTotal) seatSalesTotal.textContent = yen(total);
+  refreshCardChecks();
+  if(currentId) updateSeatCheckUI();
 }
 
 /* タブ切替（タイマー ↔ 売上） */
@@ -3943,65 +4236,22 @@ tabSales?.addEventListener('click', ()=>{
   tabSales.classList.add('active');
   tabTimer.classList.remove('active');
   seatSalesEl.classList.add('show');
+  seatSalesEl.setAttribute('aria-hidden','false');
   renderSeatSales(currentId);
 });
 tabTimer?.addEventListener('click', ()=>{
   tabTimer.classList.add('active');
   tabSales.classList.remove('active');
   seatSalesEl.classList.remove('show');
+  seatSalesEl.setAttribute('aria-hidden','true');
+  if(currentId) updateSeatCheckUI();
 });
 seatSalesBack?.addEventListener('click', ()=> tabTimer.click());
 
-/* 売上 登録（Firestore: rooms/{ROOM_ID}/sales） */
-seatSalesSend?.addEventListener('click', async ()=>{
-  if (!currentId) return;
-  const cart = loadSeatSales(currentId);
-  if (!cart.length){ alert('商品がありません'); return; }
+/* 売上登録：キャスト・ボーイ・明細（または各「なし」）を検証する。 */
+seatSalesSend?.addEventListener('click',()=>commitSeatChange('sale'));
 
-  // 入力中のメタ（席モーダルのフォームから取得）
-  const seat = seats.find(x => x.id === currentId) || {};
-  const seatLabel = (seat.label || '');
-  const boy  = (boyI?.value || '').trim();
-  const cast = (castI?.value || '').split(',').map(s=>s.trim()).filter(Boolean);
-
-  const total = cart.reduce((a,b)=> a + Number(b.unitPrice||0)*Number(b.qty||0), 0);
-
-  // Firestore 書き込み
-  try{
-    const rec = {
-      seatId: currentId,
-      seatLabel,
-      boy,
-      cast,
-      rows: cart.map(it=>({
-        product: it.product,
-        unitPrice: Number(it.unitPrice||0),
-        qty: Number(it.qty||0)
-      })),
-      total: Number(total||0),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    };
-    await addDoc(collection(db,'rooms',ROOM_ID,'sales'), rec);
-
-    // （任意）GAS 側にも転送したい場合はコメント解除
-    // fetch(SALES_GAS_URL, { method:'POST', mode:'no-cors', body: JSON.stringify(rec) }).catch(()=>{});
-
-    clearSeatSales(currentId);
-    renderSeatSales(currentId);
-    updateSeatSalesTotal(currentId);
-    alert('登録しました');
-    // 売上登録後はタイマーに戻してもOK
-    tabTimer.click();
-  }catch(e){
-    console.error('[sales] write failed', e);
-    window.logSystemError('ERR-DB-104', e);
-    alert('登録に失敗しました: ' + (e?.message || e));
-  }
-});
-
-
-  document.getElementById('q').addEventListener('input', render);
+    document.getElementById('q').addEventListener('input', render);
 
   /* === CSV/名簿 === */
   function parseCSV(str){const rows=[];let cur=[],val='',inQ=false;for(let i=0;i<str.length;i++){const c=str[i];if(inQ){if(c=='"'){if(str[i+1]=='"'){val+='"';i++;}else inQ=false;}else val+=c;}else{if(c=='"'){inQ=true;}else if(c==','){cur.push(val);val='';}else if(c=='\n'){cur.push(val);rows.push(cur);cur=[];val='';}else if(c=='\r'){}else val+=c;}} if(val.length>0||cur.length>0){cur.push(val);rows.push(cur);} return rows;}
@@ -4233,13 +4483,14 @@ function fillSuggestionBlocks(){
   // クリック → キャスト欄へ追加（重複は入れない）
   suggCast.querySelectorAll('button').forEach(btn=>{
     btn.addEventListener('click', ()=>{
+      if(noCastI.checked||modalBusy) return;
       const name = btn.dataset.name || '';
-      const list = castI.value.split(',').map(v=>v.trim()).filter(Boolean);
+      const list = normalizeCast(castI.value);
       if (!list.includes(name)) {
         list.push(name);
         castI.value = list.join(', ');
       }
-      castI.focus();
+      castI.focus(); updateSeatCheckUI();
     });
   });
 
@@ -4250,9 +4501,10 @@ function fillSuggestionBlocks(){
   // クリック → ボーイ欄へセット（1人だけ）
   suggBoy.querySelectorAll('button').forEach(btn=>{
     btn.addEventListener('click', ()=>{
+      if(noBoyI.checked||modalBusy) return;
       const name = btn.dataset.name || '';
       boyI.value = name;
-      boyI.focus();
+      boyI.focus(); updateSeatCheckUI();
     });
   });
 }
@@ -4368,6 +4620,12 @@ function fillSuggestionBlocks(){
 })();
 
   /* === 初期化 === */
+  window.addEventListener('storage',e=>{
+    if(e.key&&e.key.startsWith(SALES_LS_PREFIX)){
+      refreshCardChecks();
+      if(currentId&&!modalBusy) renderSeatSales(currentId);
+    }
+  });
   render(); setInterval(tick,1000); window.addEventListener('resize', resizeFloor);
   
 </script>
