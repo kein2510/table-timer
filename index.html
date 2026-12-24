@@ -3478,11 +3478,9 @@ if (!window.__ANA_WATCHED__) {
       <div class="seat-check-fields">
         <div class="seat-check-field">
           <input id="cast" placeholder="キャスト（カンマ区切り）" list="castList" aria-label="キャスト" />
-          <label class="seat-check-option"><input type="checkbox" id="noCast"> キャストなし</label>
         </div>
         <div class="seat-check-field">
           <input id="boy" placeholder="担当ボーイ" list="boyList" aria-label="担当ボーイ" />
-          <label class="seat-check-option"><input type="checkbox" id="noBoy"> ボーイなし</label>
         </div>
       </div>
       <datalist id="castList"></datalist>
@@ -3706,7 +3704,7 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
   const wrap=$('#modalWrap'), title=$('#modalTitle');
   const castI=$('#cast'), boyI=$('#boy'), manI=$('#manual');
   const suggCast=$('#suggCast'), suggBoy=$('#suggBoy');
-  const noCastI=$('#noCast'), noBoyI=$('#noBoy'), noSalesI=$('#noSales');
+  const noSalesI=$('#noSales');
   let currentId=null, lastFocus=null, editingSeat=null, modalBusy=false, seatSyncReady=false;
   const recentCommittedSales = new Map();
 
@@ -3778,8 +3776,8 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({
   function checkItems(s, hasDraft=false){
     const count=registeredSales(s).length;
     return [
-      {label:'キャスト',state:s.cast?'ok':s.noCast?'none':'missing',text:s.cast?'入力済み':s.noCast?'なし':'未入力'},
-      {label:'ボーイ',state:s.boy?'ok':s.noBoy?'none':'missing',text:s.boy?'入力済み':s.noBoy?'なし':'未入力'},
+      {label:'キャスト',state:s.cast?'ok':'missing',text:s.cast?'入力済み':'未入力'},
+      {label:'ボーイ',state:s.boy?'ok':'missing',text:s.boy?'入力済み':'未入力'},
       {label:'売上',state:hasDraft?'pending':count?'ok':s.noSales?'none':'missing',
         text:hasDraft?(count?'追加未登録':'未登録（下書き）'):count?'登録済み':s.noSales?'なし':'未登録'}
     ];
@@ -3959,15 +3957,16 @@ function render(){
   /* === 卓の入力確認・登録 === */
   function readSeatForm(){
     return {
-      cast:noCastI.checked?'':normalizeCast(castI.value).join(', '),
-      boy:noBoyI.checked?'':boyI.value.trim(),
-      noCast:noCastI.checked,noBoy:noBoyI.checked,noSales:noSalesI.checked
+      cast:normalizeCast(castI.value).join(', '),
+      boy:boyI.value.trim(),
+      // 旧データとの互換性のため、廃止した免除フラグは保存時に false へ戻す。
+      noCast:false,noBoy:false,noSales:noSalesI.checked
     };
   }
   function missingPeople(form){
     const missing=[];
-    if(!form.cast&&!form.noCast) missing.push('キャスト');
-    if(!form.boy&&!form.noBoy) missing.push('ボーイ');
+    if(!form.cast) missing.push('キャスト');
+    if(!form.boy) missing.push('ボーイ');
     return missing;
   }
   function updateSeatCheckUI(){
@@ -3980,10 +3979,10 @@ function render(){
     renderRegisteredSeatSales(s);
     const preview={...s,...form};
     const msg=$('#seatCheckMessage');
-    castI.disabled=modalBusy||form.noCast;
-    boyI.disabled=modalBusy||form.noBoy;
-    suggCast.querySelectorAll('button').forEach(b=>b.disabled=modalBusy||form.noCast);
-    suggBoy.querySelectorAll('button').forEach(b=>b.disabled=modalBusy||form.noBoy);
+    castI.disabled=modalBusy;
+    boyI.disabled=modalBusy;
+    suggCast.querySelectorAll('button').forEach(b=>b.disabled=modalBusy);
+    suggBoy.querySelectorAll('button').forEach(b=>b.disabled=modalBusy);
     $('#seatCheckPreview').innerHTML=checksHTML(preview,draft.length>0);
     const unmet=missingPeople(form);
     if(!savedCount&&!form.noSales) unmet.push('売上');
@@ -3993,7 +3992,7 @@ function render(){
     else if(staleEdit) message='別端末で卓が更新されました。一度閉じて開き直してください。';
     else if(stale) message='別の利用回の未登録明細を確認してください。';
     else if(form.noSales&&(draft.length||savedCount)) message='売上明細・登録済み売上があるため、売上なしにはできません。';
-    else if(unmet.length) message='未確認：'+unmet.join('・')+'。入力するか「なし」を選択してください。';
+    else if(unmet.length) message='未確認：'+unmet.join('・')+'。キャスト・ボーイは名前を入力し、売上は登録するか「売上なし」を選択してください。';
     else if(draft.length) message='未登録の商品があります。売上を登録してから空席にしてください。';
     else message='入力確認完了。空席にできます。';
     msg.textContent=message;
@@ -4017,7 +4016,7 @@ function render(){
   function loadSeatForm(s){
     editingSeat=normalizeSeat(s);
     castI.value=s.cast||''; boyI.value=s.boy||'';
-    noCastI.checked=s.noCast===true; noBoyI.checked=s.noBoy===true; noSalesI.checked=s.noSales===true;
+    noSalesI.checked=s.noSales===true;
   }
   function openModal(id){
     if(modalBusy) return;
@@ -4046,15 +4045,6 @@ function render(){
   }
   document.addEventListener('click',e=>{if(e.target?.id==='close'||e.target===wrap) closeModal();});
   [castI,boyI].forEach(input=>input.addEventListener('input',updateSeatCheckUI));
-  [[noCastI,castI,'キャスト'],[noBoyI,boyI,'ボーイ']].forEach(([check,input,label])=>{
-    check.addEventListener('change',()=>{
-      if(check.checked&&input.value.trim()){
-        if(!confirm(label+'の入力を消して「なし」にしますか？')) check.checked=false;
-        else input.value='';
-      }
-      updateSeatCheckUI();
-    });
-  });
   noSalesI.addEventListener('change',()=>{
     const s=seats.find(x=>x.id===currentId);
     if(noSalesI.checked && (loadSeatSales(currentId).length||getStaleSeatCart(currentId)||s&&registeredSales(s).length)){
@@ -4068,7 +4058,7 @@ function render(){
   const rejectCheck=message=>{throw new SeatCheckError(message);};
   function requirePeople(form){
     const missing=missingPeople(form);
-    if(missing.length) rejectCheck(missing.join('・')+'が未入力です。名前を入力するか「なし」にチェックしてください。');
+    if(missing.length) rejectCheck(missing.join('・')+'が未入力です。名前を入力してください。');
   }
   function validCart(cart){
     return cart.every(x=>x.product && Number.isInteger(x.qty) && x.qty>0 &&
@@ -4094,14 +4084,14 @@ function render(){
         if(!cart.length&&!form.noSales) rejectCheck('商品を追加するか「売上なし」にチェックしてください。');
         if(!validCart(cart)) rejectCheck('商品数量または単価を確認してください。');
       }
-      if(mode==='clear' && (hasVisit(before)||cart.length||form.cast||form.boy||form.noCast||form.noBoy||form.noSales)){
+      if(mode==='clear' && (hasVisit(before)||cart.length||form.cast||form.boy||form.noSales)){
         requirePeople(form);
         if(cart.length) rejectCheck('未登録の売上明細があります。売上を登録してから空席にしてください。');
       }
-      if(mode==='clear'&&!hasVisit(before)&&!cart.length&&!form.cast&&!form.boy&&!form.noCast&&!form.noBoy&&!form.noSales){
+      if(mode==='clear'&&!hasVisit(before)&&!cart.length&&!form.cast&&!form.boy&&!form.noSales){
         closeModal();return;
       }
-      if(mode==='save'&&!hasVisit(before)&&!cart.length&&!form.cast&&!form.boy&&!form.noCast&&!form.noBoy&&!form.noSales){
+      if(mode==='save'&&!hasVisit(before)&&!cart.length&&!form.cast&&!form.boy&&!form.noSales){
         closeModal();return;
       }
       // 終了した卓を別のお客様の利用として開始する際は前回の会計を完了させる。
@@ -4374,7 +4364,7 @@ tabTimer?.addEventListener('click', ()=>{
 });
 seatSalesBack?.addEventListener('click', ()=> tabTimer.click());
 
-/* 売上登録：キャスト・ボーイ・明細（または各「なし」）を検証する。 */
+/* 売上登録：キャスト・ボーイの必須入力と明細（または「売上なし」）を検証する。 */
 seatSalesSend?.addEventListener('click',()=>commitSeatChange('sale'));
 
     document.getElementById('q').addEventListener('input', render);
@@ -4609,7 +4599,7 @@ function fillSuggestionBlocks(){
   // クリック → キャスト欄へ追加（重複は入れない）
   suggCast.querySelectorAll('button').forEach(btn=>{
     btn.addEventListener('click', ()=>{
-      if(noCastI.checked||modalBusy) return;
+      if(modalBusy) return;
       const name = btn.dataset.name || '';
       const list = normalizeCast(castI.value);
       if (!list.includes(name)) {
@@ -4627,7 +4617,7 @@ function fillSuggestionBlocks(){
   // クリック → ボーイ欄へセット（1人だけ）
   suggBoy.querySelectorAll('button').forEach(btn=>{
     btn.addEventListener('click', ()=>{
-      if(noBoyI.checked||modalBusy) return;
+      if(modalBusy) return;
       const name = btn.dataset.name || '';
       boyI.value = name;
       boyI.focus(); updateSeatCheckUI();
